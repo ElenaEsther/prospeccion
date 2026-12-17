@@ -242,8 +242,10 @@ tbody tr.pros{background:var(--ok-bg)} tbody tr.pros td.n::before{content:"✓ P
 
 <dialog id="dA"><form class="dlg" method="dialog">
   <h2>Avisar al equipo</h2><p class="sub" id="aEmp"></p>
-  <p class="sub" style="margin:0">Revisa el mensaje (puedes cambiarlo) y elige por dónde enviarlo. Se abre ya escrito; solo tienes que pulsar Enviar.</p>
-  <div class="f"><label for="aTxt">Mensaje</label><textarea id="aTxt" rows="8"></textarea></div>
+  <p class="sub" style="margin:0">Marca lo que quieres que lleve el mensaje. Después puedes retocar el texto a mano y elegir por dónde enviarlo.</p>
+  <div class="f"><span class="lbl">Qué quiero enviar</span><div class="checks" id="aOps"></div></div>
+  <div class="f"><label for="aNota">Algo que quiero añadir (corto, opcional)</label><input id="aNota" maxlength="200" placeholder="Ej.: llamen esta semana, que tienen prisa"></div>
+  <div class="f"><label for="aTxt">Así queda el mensaje</label><textarea id="aTxt" rows="5"></textarea></div>
   <p class="sub" id="aInfo" style="margin:0"></p>
   <div class="btns"><button class="btn ghost" type="button" data-close>Cerrar</button><button class="btn ghost" type="button" id="aCopy">Copiar mensaje</button><button class="btn" type="button" id="aMail">Enviar por correo (Gmail)</button><button class="btn" type="button" id="aWa">Enviar por WhatsApp</button></div>
 </form></dialog>
@@ -586,12 +588,29 @@ document.getElementById('fD').addEventListener('submit',async e=>{e.preventDefau
 // avisar al equipo
 const PAGE_URL='https://elenaesther.github.io/prospeccion/prospeccion.html';
 let AVI_EM=[];
-async function openAviso(id){const d=empById(id);if(!d)return;const cy=cyclesOf(id),r=resOf(id);
-  const pl=(contactsOf(id).find(c=>c.plazas)||{}).plazas||'';
-  let t='Hola. Les aviso de una empresa en la página de prospección:\n\n'+d.n+(d.isNew?' (empresa nueva)':'')+'\n';
-  if(cy.length)t+='Pide alumnado de: '+cy.join(', ')+'.\n';
-  if(pl)t+='Plazas: '+pl+'.\n';
-  t+='\n'+(r?'Ya la lleva '+r.persona+'. Si también les interesa para su grupo, entren y pulsen "Añadir mi grupo".':'Está sin asignar. Quien la quiera, que entre y pulse "Me la quedo".')+'\n\n'+PAGE_URL;
+const AVI_OPS=[['qui','Si quiere alumnado',0],['cic','Ciclos que pide',1],['pla','Plazas',0],['asi','Alumnado asignado',0],['conv','Convenio (hecho, en trámite o si caduca)',0],['est','Si está libre o quién la lleva',1],['obs','Última observación',0],['tel','Teléfono y correo',0],['url','Enlace a la página',0]];
+document.getElementById('aOps').innerHTML=AVI_OPS.map(([k,l])=>`<label><input type="checkbox" value="${k}"> ${l}</label>`).join('');
+let aviId=null;
+function avisoTxt(){const id=aviId,d=empById(id);if(!d)return '';const on=k=>!!document.querySelector('#aOps input[value="'+k+'"]:checked');
+  const cy=cyclesOf(id),r=resOf(id),cs=contactsOf(id),pl=(cs.find(c=>c.plazas)||{}).plazas||'',cv=convOf(id),ob=cs.find(c=>c.obs&&!c._lote),qu=(cs.find(c=>c.quiere)||{}).quiere||'';
+  const p=[];
+  if(on('qui')&&qu)p.push(qu==='Sí'?'Quiere alumnado.':qu==='No'?'No quiere alumnado este curso.':'Quiere alumnado más adelante.');
+  if(on('cic')&&cy.length)p.push('Pide alumnado de '+cy.map(gCorto).join(', ').replace(/\.$/,'')+'.');
+  if(on('pla')&&pl)p.push('Plazas: '+pl+'.');
+  if(on('asi')&&asigOf(id))p.push('Asignados: '+asigOf(id)+(iniOf(id)?' ('+iniOf(id)+')':'')+'.');
+  if(on('conv')&&cv.estado){const ca=convAlerta(id);p.push(cv.estado==='Vigente'?(ca&&ca.tipo==='cad'?'Convenio caducado el '+fmt(cv.hasta)+'.':ca&&ca.tipo==='pronto'?'El convenio caduca el '+fmt(cv.hasta)+'.':'Convenio hecho'+(cv.hasta?', vigente hasta el '+fmt(cv.hasta):'')+'.'):'Convenio en trámite.')}
+  if(on('est'))p.push(r?'La lleva '+[r.persona,...grpOf(id).map(x=>x.persona)].filter((x,i,a)=>x&&a.indexOf(x)===i).join(', ')+'.':'Está libre.');
+  if(on('tel')){const c=[(d.tel||[]).slice(0,2).join(' / '),(d.em||[]).slice(0,2).join(' ; ')].filter(Boolean).join(' · ');if(c)p.push('Contacto: '+c+'.')}
+  if(on('obs')&&ob)p.push(ob.obs+(/[.!?]$/.test(ob.obs)?'':'.'));
+  const nota=document.getElementById('aNota').value.trim();if(nota)p.push(nota+(/[.!?]$/.test(nota)?'':'.'));
+  let t=d.n+(p.length?': '+p.join(' '):'');
+  if(on('url'))t+='\n'+PAGE_URL;
+  return t}
+document.getElementById('aOps').addEventListener('change',()=>{document.getElementById('aTxt').value=avisoTxt()});
+document.getElementById('aNota').addEventListener('input',()=>{document.getElementById('aTxt').value=avisoTxt()});
+async function openAviso(id){const d=empById(id);if(!d)return;aviId=id;document.getElementById('aNota').value='';
+  document.querySelectorAll('#aOps input').forEach(i=>{i.checked=!!(AVI_OPS.find(o=>o[0]===i.value)||[])[2]});
+  const t=avisoTxt();
   document.getElementById('aEmp').textContent=d.n;document.getElementById('aTxt').value=t;
   const info=document.getElementById('aInfo');info.textContent='Cargando los correos del equipo…';AVI_EM=[];
   document.getElementById('dA').showModal();
